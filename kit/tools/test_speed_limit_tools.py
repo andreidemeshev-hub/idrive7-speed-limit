@@ -108,6 +108,48 @@ try:
     cfg = build_maps.load_config()
     check(cfg['schema'] == 1 and any(c['id'] == 'georgia' for c in cfg['countries']),
           'build_maps: maps/countries.json valid with georgia')
+
+    # ---- MGU Store Releases channel catalog (build_catalog.py)
+    import io
+    import tarfile
+    import build_catalog
+    art_ver = v0
+    art = os.path.join(d, 'speed_limit@%s.tgz' % art_ver)
+    with tarfile.open(art, 'w:gz') as tf:
+        pkg_bytes = json.dumps({'name': 'speed_limit', 'version': art_ver}).encode('utf-8')
+        ti = tarfile.TarInfo('package/package.json')
+        ti.size = len(pkg_bytes)
+        tf.addfile(ti, io.BytesIO(pkg_bytes))
+    old_cat = os.path.join(d, 'old_catalog.json')
+    open(old_cat, 'w', encoding='utf-8').write(json.dumps({
+        'schema': 2,
+        'components': [{'id': 'speed_limit', 'version': '1.0.0', 'highest': '9.9.9'}],
+    }))
+    cat_out = os.path.join(d, 'catalog_out')
+    cat, _ = build_catalog.build_catalog(
+        'speed_limit', art, 'hexlay/idrive7-speed-limit', 'speed_limit@' + art_ver,
+        cat_out, existing_path=old_cat, commit='deadbeef',
+    )
+    c0 = cat['components'][0]
+    check(cat['schema'] == 2 and c0['id'] == 'speed_limit' and c0['highest'] == '9.9.9'
+          and c0['artifact']['name'] == 'speed_limit@%s.tgz' % art_ver
+          and c0['artifact']['url'].endswith('/releases/download/speed_limit@%s/speed_limit@%s.tgz' % (art_ver, art_ver))
+          and os.path.exists(os.path.join(cat_out, 'speed_limit.png')),
+          'build_catalog: schema-2 catalog.json valid and preserves monotonic highest')
+    bad_art = os.path.join(d, 'bad_dir', 'speed_limit@%s.tgz' % art_ver)
+    os.makedirs(os.path.dirname(bad_art))
+    with tarfile.open(bad_art, 'w:gz') as tf:
+        for nm, data in [('package/package.json', json.dumps({'name': 'speed_limit', 'version': art_ver}).encode('utf-8')),
+                         ('package/node_modules/oap-sdk/index.js', b'module.exports={};')]:
+            ti = tarfile.TarInfo(nm)
+            ti.size = len(data)
+            tf.addfile(ti, io.BytesIO(data))
+    rejected = False
+    try:
+        build_catalog.verify_artifact_no_sdk(bad_art, 'speed_limit', art_ver)
+    except ValueError:
+        rejected = True
+    check(rejected, 'build_catalog: rejects tarball containing node_modules/oap-sdk')
 finally:
     shutil.rmtree(d, ignore_errors=True)
 

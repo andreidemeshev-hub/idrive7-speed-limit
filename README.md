@@ -8,11 +8,11 @@ An offline speed limit app for BMW iDrive 7 head units (MGU), installed through 
 
 ## Install
 
-1. In the car, open **MGU Store > Sources > Add source** and enter `hexlay/idrive7-speed-limit`.
+1. In the car, open **MGU Store > Sources > Add source**, enter `hexlay/idrive7-speed-limit`, and pick the **Releases** channel.
 2. Make sure **cluster-render** is installed (comes with Maps on cluster from `robertnisipeanu/idrive-apps`) for the HUD and cluster signs. Speed Limit does not need `idrive7-renderd` or `mgu-inputgate`.
-3. Install Speed Limit. New versions (including monthly map updates) show up in the store.
+3. Install Speed Limit. App updates arrive only when a new version is published to the **Releases** channel (`catalog` + `speed_limit@<version>`), never from commits pushed to `main`. Monthly map updates download directly inside the app under **Map > Country and map updates** without needing an app update.
 
-On older firmware (such as MainApp 6.5.5) the store leaves out any vehicle signal the head unit doesn't know, so the app still installs. The app's log lists what was left out.
+On older firmware (such as MainApp 6.5.5) MGU Store automatically strips any vehicle signal the head unit doesn't know and links the unit's own donor `oap-sdk` on install, so the app installs cleanly without building on the car.
 
 ## Speed Limit
 
@@ -114,7 +114,8 @@ We maintain Georgia by default, and any user can add another country or region b
 
 ## Development
 
-- `python3 kit/tools/build.py speed_limit` builds `dist/speed_limit@<version>.mgu`. It needs `oap-sdk`, extracted from your own head unit with `kit/tools/extract_sdk.js`.
+- `python3 kit/tools/build.py speed_limit` builds `dist/speed_limit@<version>.mgu` and `.tgz` (pass `--no-sdk` to build a public MGU Store release package without `oap-sdk`; the car links its own donor SDK on install).
+- Releasing a new app version to MGU Store: run **Actions > Release > Run workflow** (or push tag `speed_limit@<x.y.z>` / `v<x.y.z>`). It builds the SDK-free `.tgz`, attaches it to the versioned release, and updates the rolling `catalog` release (`catalog.json` + `speed_limit.png`). Pushes to `main` never trigger app updates in the Store.
 - `node kit/tools/emu.js speed_limit` runs the app in the browser emulator.
 - The tests are in `kit/tools/test_*.js` and `kit/tools/test_*.py` and run in CI on Node 8.9.4 and 8.16.2, the versions on the head units.
 - Map rebuild: `python3 kit/tools/build_maps.py --out dist/maps` builds every country in `maps/countries.json` (or

@@ -77,9 +77,8 @@ jobs:
           node kit/tools/test_speed_limit_outputs.js
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          v=$(python3 kit/tools/bump_version.py speed_limit)
-          git add apps/speed_limit/georgia.pack apps/speed_limit/app.json README.md
-          git commit -m "chore(speed_limit): $v - map of $DATA" -m "$SUMMARY"
+          git add apps/speed_limit/georgia.pack
+          git commit -m "chore(speed_limit): update bundled Georgia fallback ($DATA)" -m "$SUMMARY"
           git pull --quiet --rebase origin main
           git push origin HEAD:main
-          echo "Speed Limit $v: $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          echo "Speed Limit OTA maps updated ($DATA): $SUMMARY" >> "$GITHUB_STEP_SUMMARY"

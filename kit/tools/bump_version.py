@@ -21,12 +21,22 @@ def rewrite(path, fn):
     open(path, 'wb').write((s.replace('\n', '\r\n') if crlf else s).encode('utf-8'))
 
 
-def bump(app_id, root=ROOT):
+def bump(app_id, root=ROOT, part='patch'):
     spec_path = os.path.join(root, 'apps', app_id, 'app.json')
     spec = json.load(open(spec_path, encoding='utf-8'))
     old = spec['version']
-    parts = old.split('.')
-    new = '.'.join(parts[:-1] + [str(int(parts[-1]) + 1)])
+    nums = [int(x) for x in old.split('.')]
+    if len(nums) != 3:
+        raise SystemExit('%s: version %s is not x.y.z' % (app_id, old))
+    if part == 'major':
+        nums = [nums[0] + 1, 0, 0]
+    elif part == 'minor':
+        nums = [nums[0], nums[1] + 1, 0]
+    elif part == 'patch':
+        nums = [nums[0], nums[1], nums[2] + 1]
+    else:
+        raise SystemExit('unknown bump part: ' + str(part))
+    new = '.'.join(str(x) for x in nums)
     n = [0]
 
     def app_json(s):
@@ -47,6 +57,7 @@ def bump(app_id, root=ROOT):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    print(bump(sys.argv[1]))
+    part = sys.argv[2] if len(sys.argv) == 3 else 'patch'
+    print(bump(sys.argv[1], part=part))

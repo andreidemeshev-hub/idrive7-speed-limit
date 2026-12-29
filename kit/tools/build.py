@@ -512,7 +512,7 @@ def build_start_widget(spec, app_id, icon_src, out):
     return {'component': comp, 'layout': ui['containers']['500']['components'][str(WIDGET_COMPONENT_ID)]['cells']['Widget']['value']}
 
 
-def build(app_id, language='en'):
+def build(app_id, language='en', include_sdk=True):
     spec = json.load(open(os.path.join(APPS, app_id, 'app.json'), encoding='utf-8'))
     spec = localize_spec(spec, language)
     spec.setdefault('id', app_id)
@@ -522,7 +522,9 @@ def build(app_id, language='en'):
     src = os.path.join(stage, 'source')
     os.makedirs(os.path.join(src, 'javascript', 'kit'))
     os.makedirs(os.path.join(src, 'config'))
-    os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
+    have_sdk = include_sdk and os.path.exists(os.path.join(SDK, 'index.js')) and os.path.exists(os.path.join(SDK, 'package.json'))
+    if have_sdk:
+        os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
     manifest = manifest_for(json.loads(json.dumps(spec)))
     # built on the head unit (MGU Store): leave out what this firmware's catalog lacks
@@ -550,6 +552,8 @@ def build(app_id, language='en'):
         pkg['mguInternet'] = True
     if spec.get('mguLocalOnly'):
         pkg['mguLocalOnly'] = True
+    if spec.get('mguHmi'):
+        pkg['mguHmi'] = spec['mguHmi']
     # app.json "autostart": MainApp starts the app by itself (provisioning "-appStartType": "autostart"; the Store
     # and deploy/mgu-app-install.sh read this); its impl.background runs then, without screens
     if spec.get('autostart'):
@@ -615,8 +619,11 @@ def build(app_id, language='en'):
     json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     if unit_missing:   # logged by kit/runtime/mgu.js when the app starts
         json.dump(unit_missing, open(os.path.join(src, 'javascript', 'kit', 'missing-interfaces.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
-    shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
-    shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
+    if have_sdk:
+        shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))
+        shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))
+    else:
+        print('  oap-sdk omitted (head unit generates it from donor on install)')
 
     # --- rhmiData: package format (inside source/) and installed format ---
     icon = spec['id'] + '_icon.png'
@@ -723,11 +730,13 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', choices=languages(), default='en')
+    parser.add_argument('--no-sdk', action='store_true',
+                        help='omit node_modules/oap-sdk (for public MGU Store release packages)')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()
     ids = args.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     for i in ids:
-        build(i, args.language)
+        build(i, args.language, include_sdk=not args.no_sdk)
 
 
 if __name__ == '__main__':
