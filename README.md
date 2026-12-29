@@ -80,11 +80,11 @@ only when you open **Country and map updates** to check for updates or switch co
 | ![Cluster settings](docs/screenshots/speed_limit_cluster_settings.png) | ![HUD settings](docs/screenshots/speed_limit_hud_settings.png) |
 | **Show on: Cluster** (HUD greyed + contextual hint) | **Sign states & camera pills** |
 | ![Cluster only with disabled hint](docs/screenshots/speed_limit_cluster_only.png) | ![Speed limit signs](docs/screenshots/speed_limit_signs.png) |
-| **Head-up display** (black is see-through) | **Cluster, over the phone map** |
-| ![Speed Limit on the HUD](docs/screenshots/speed_limit_hud.png) | ![Speed Limit on the cluster](docs/screenshots/speed_limit_cluster.png) |
+| **Head-up display** | **Cluster, over the phone map** |
+| ![Speed Limit on the HUD](docs/screenshots/speed_limit_hud.jpg) | ![Speed Limit on the cluster](docs/screenshots/speed_limit_cluster.jpg) |
 
-Screenshots are captured from the iDrive 7 emulator (`1920x720`); the HUD and cluster images are the RGBA layers the app
-sends to `cluster-render`. Map data © OpenStreetMap contributors,
+App screens are captured from the iDrive 7 emulator (`1920x720`); the HUD and instrument cluster images are illustrative
+renders of how the `cluster-render` overlays appear in the car. Map data © OpenStreetMap contributors,
 [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) (built-in `apps/speed_limit/georgia.pack` from Geofabrik's
 Georgia extract).
 
