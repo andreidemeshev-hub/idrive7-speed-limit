@@ -19,7 +19,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import socket
 import struct
+import subprocess
 import sys
 import time
 import urllib.request
@@ -107,14 +110,35 @@ def read_meta(pack_path):
 
 
 def download(url, dest):
-    req = urllib.request.Request(url, headers={'User-Agent': 'idrive7-speed-limit map'})
     tmp = dest + '.tmp'
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, 'wb') as out:
-        while True:
-            b = r.read(1 << 18)
-            if not b:
-                break
-            out.write(b)
+    curl = shutil.which('curl')
+    if curl:
+        r = subprocess.run(
+            [curl, '-4', '-sSfL', '--connect-timeout', '30', '--max-time', '300',
+             '-A', 'idrive7-speed-limit map', '-o', tmp, url],
+            capture_output=True, text=True,
+        )
+        if r.returncode != 0:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise RuntimeError((r.stderr or r.stdout or ('curl exit %d' % r.returncode)).strip())
+        os.replace(tmp, dest)
+        return
+    # Fallback when curl is unavailable: force IPv4 to avoid ENETUNREACH on IPv4-only CI runners
+    orig_gai = socket.getaddrinfo
+    socket.getaddrinfo = lambda h, p, f=0, *a, **kw: orig_gai(h, p, socket.AF_INET, *a, **kw)
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': 'idrive7-speed-limit map'})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, 'wb') as out:
+            while True:
+                b = r.read(1 << 18)
+                if not b:
+                    break
+                out.write(b)
+    finally:
+        socket.getaddrinfo = orig_gai
     os.replace(tmp, dest)
 
 
