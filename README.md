@@ -4,7 +4,7 @@ An offline speed limit app for BMW iDrive 7 head units (MGU), installed through 
 
 | App | Version | Internet | Reads from the car |
 | :--- | :---: | :---: | :--- |
-| [Speed Limit](#speed-limit) | 1.0.13 | Optional (OTA maps) | Position, speed and power state (read-only) |
+| [Speed Limit](#speed-limit) | 1.1.0 | Optional (OTA maps) | Position, speed and power state (read-only) |
 
 ## Install
 
