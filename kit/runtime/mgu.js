@@ -218,10 +218,62 @@ class Ui {
         if (!c) return Promise.resolve();
         return Promise.all(Object.keys(obj).map((k) => this._try('cell ' + name + '.' + k, this._cnText.set(c, name, row, k, obj[k]))));
     }
-    /** Selected row of a drop-down menu. */
+    /** Selected row of a drop-down menu or value list. */
     selected(name, row) {
         const c = this.comp(name);
         return c ? this._try('selected ' + name, c.setValue('SelectedItem', row, 'UInt')) : Promise.resolve();
+    }
+    /** Set a static ResourceId cell (e.g. a preview pane's Illustration). */
+    resource(name, cell, value, row) {
+        const c = this.comp(name);
+        if (!c) return Promise.resolve();
+        if (cell === 'Illustration' && this._prevImg && this._prevImg[name]) {
+            const st = this._prevImg[name];
+            st.chain = st.chain.then(() => this._try('resource ' + name + '.' + cell, (async () => {
+                await c.setValue(row || 0, cell, value, 'ResourceId');
+                if (this.rhmi && this.rhmi.flush) await this.rhmi.flush();
+                this._retirePreview(name);
+            })()));
+            return st.chain;
+        }
+        return this._try('resource ' + name + '.' + cell, c.setValue(row || 0, cell, value, 'ResourceId'));
+    }
+    /**
+     * Show a dynamically generated PNG Buffer in a preview pane's Illustration cell
+     * (BMW ID7 ContentPreview pattern: atomic file write, createResourceHandles,
+     * Illustration ResourceId, flush, and retire previous file after swap).
+     */
+    previewImage(name, pngBuf) {
+        const c = this.comp(name);
+        if (!c) return Promise.resolve();
+        this._prevImg = this._prevImg || Object.create(null);
+        const st = this._prevImg[name] || (this._prevImg[name] = { seq: 0, file: null, chain: Promise.resolve() });
+        const run = async () => {
+            const rb = this.rhmi.getResourceBundle();
+            const file = path.join(RHMI_RES, 'dyn_' + RUN_TAG + '_prev_' + name.toLowerCase() + '_' + (st.seq++) + '.png');
+            fs.writeFileSync(file + '.tmp', pngBuf);
+            fs.renameSync(file + '.tmp', file);
+            try { fs.chmodSync(file, 0o644); } catch (e) { /* Windows */ }
+            await rb.createResourceHandles([file]);
+            await c.setValue(0, 'Illustration', file, 'ResourceId');
+            if (this.rhmi.flush) await this.rhmi.flush();
+            const old = st.file;
+            st.file = file;
+            if (old) {
+                rb.destroyResourceHandles([old]).catch(() => {}).then(() => { try { fs.unlinkSync(old); } catch (e) {} });
+            }
+        };
+        st.chain = st.chain.then(() => this._try('previewImage ' + name, run()));
+        return st.chain;
+    }
+    _retirePreview(name) {
+        const st = this._prevImg && this._prevImg[name];
+        if (!st || !st.file) return;
+        const old = st.file;
+        st.file = null;
+        const rb = this.rhmi && this.rhmi.getResourceBundle && this.rhmi.getResourceBundle();
+        if (rb) rb.destroyResourceHandles([old]).catch(() => {}).then(() => { try { fs.unlinkSync(old); } catch (e) {} });
+        else { try { fs.unlinkSync(old); } catch (e) {} }
     }
     rows(name, n) { const c = this.comp(name); return c ? this._try('rows ' + name, c.setRowCount(n)) : Promise.resolve(); }
     visible(name, on) { const c = this.comp(name); return c ? this._try('visible ' + name, c.setProperty('Visible', on ? 1 : 0, 'UInt')) : Promise.resolve(); }
@@ -237,6 +289,15 @@ class Ui {
     onClick(name, fn) {
         const c = this.comp(name);
         if (c) c.on('action', (ev) => { log.info('click ' + name); Promise.resolve().then(() => fn(ev || {})).catch((e) => log.error('click ' + name, e)); });
+    }
+    /** Component focus handler (for split-pane previews); fn({ row, value }). */
+    onCompFocus(name, fn) {
+        const c = this.comp(name);
+        if (c && c.on) c.on('focus', (ev) => { Promise.resolve().then(() => fn(ev || {})).catch((e) => log.error('focus ' + name, e)); });
+    }
+    /** Re-push UI state after an HMI restart. */
+    onRestore(fn) {
+        if (this.rhmi && this.rhmi.on) this.rhmi.on('restoreHmi', () => { Promise.resolve().then(fn).catch((e) => log.error('restoreHmi', e)); });
     }
     open(stateName) { return this._try('open ' + stateName, this.rhmi.openState(stateName)); }
     close(stateName) { return this._try('close ' + stateName, this.rhmi.closeState(stateName)); }
@@ -568,7 +629,7 @@ async function runInner(impl) {
     let background = null;
     if (impl && impl.background) {
         try {
-            background = await impl.background({ app, log, settings, signals: require('./signals'), spec: SPEC, dataDir: DATA_DIR });
+            background = await impl.background({ app, log, settings, signals: require('./signals'), spec: SPEC, dataDir: DATA_DIR, uplink });
         } catch (e) { log.error('background start: ' + (e && e.stack || e)); }
         if (!app.rhmiApplication) { log.info('no screens for this start: running in the background'); return; }
     }

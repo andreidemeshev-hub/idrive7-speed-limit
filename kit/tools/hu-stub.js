@@ -62,8 +62,10 @@ function headUnit(stage, o) {
         text: async (n, t) => console.log('text', n, JSON.stringify(t)),
         cells: async (n, r, x) => console.log('cells', n, r, JSON.stringify(x)),
         rows: async (n, c) => console.log('rows', n, c),
+        resource: async () => {}, previewImage: async () => {},
         visible: async () => {}, enabled: async () => {}, checked: async () => {},
         onClick: (n, fn) => { handlers[n] = fn; },
+        onCompFocus: () => {}, onRestore: () => {},
         open: async (n) => { console.log('open', n); if (loops[n]) shown = n; }, close: async () => {},
         isVisible: (n) => !!process.env.MGU_RENDERD_FILE && n === shown, onVisible: () => {}, comp: () => ({}),
     };
@@ -178,6 +180,8 @@ function liveUi(hu, displayOf, softImage) {
             if (!row) note(n, (c) => { c.cells[cell || 'Text'] = String(t); });
         },
         cells: async (n, row, obj) => { if (!row) note(n, (c) => { Object.keys(obj).forEach((k) => { c.cells[k] = String(obj[k]); }); }); },
+        resource: async (n, cell, val, row) => { if (!row) note(n, (c) => { c.cells[cell] = String(val); c.img[cell] = null; }); },
+        previewImage: async (n, pngBuf) => note(n, (c) => { c.img.Illustration = Buffer.from(pngBuf).toString('base64'); c.cells.Illustration = null; }),
         rows: async () => {},
         selected: async (n, row) => note(n, (c) => { c.sel = row; }),
         visible: async (n, on) => note(n, (c) => { c.vis = !!on; }),
@@ -187,6 +191,10 @@ function liveUi(hu, displayOf, softImage) {
             log.info('click ' + n);
             Promise.resolve().then(() => fn(ev || {})).catch((e) => log.error('click ' + n, e));
         }),
+        onCompFocus: (n, fn) => comp(n).on('focus', (ev) => {
+            Promise.resolve().then(() => fn(ev || {})).catch((e) => log.error('focus ' + n, e));
+        }),
+        onRestore: () => {},
         // the HMI's own settings screen (build.py adds it for an app with settings) is a screen of the stack too: the
         // emulator's page draws it as the HMI does (kit/emu/web/emu-app.js, native settings), and the app's page under
         // it is hidden, as on the car (Display._shown)
@@ -434,6 +442,7 @@ function runLive(stage, dataDir) {
             }, false);
             if (!m.grabbed) hmiCcu({ frontRotaryEncoderOperation: e.knob, pb: e.pb, df: e.df });
         } else if (m.t === 'click') ui.comp(m.id).emit('action', m.row != null && isFinite(Number(m.row)) ? { row: Number(m.row) } : {});
+        else if (m.t === 'compfocus') ui.comp(m.id).emit('focus', m.row != null && isFinite(Number(m.row)) ? { row: Number(m.row) } : { value: true });
         else if (m.t === 'slide') ui.comp(m.id).emit('changed', Number(m.value));      // a slider moved (the SDK's 'changed', the new step)
         else if (m.t === 'tap') hmiTap(Number(m.x), Number(m.y));
         else if (m.t === 'reconnect') reconnect();

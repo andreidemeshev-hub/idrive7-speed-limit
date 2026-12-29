@@ -128,7 +128,7 @@ function drawCode(c, q, info) {
     c.text('Speed Limit log', tx, 90, 40, '#ffffff', Object.assign({ font: 'bold' }, o));
     c.text('Code ' + info.page + ' of ' + info.pages + '   (size: ' + info.size + ')', tx, 145, 30, '#ffffff', o);
     ['Take a photo of every code and send the', 'photos with your report (GitHub issue).', 'Code 1 has the newest lines.', '',
-        'Hard to scan? Size: Large. More lines', 'in each code? Size: Small (hold steady).']
+        'For phone-scannable OSM road limits use', 'This road > Export corrections (QR).']
         .forEach((h, i) => c.text(h, tx, 215 + i * 38, 26, '#b4bcc8', o));
 }
 

@@ -330,8 +330,8 @@ function renderHmi() {
 // (click <component>, with a drop-down's row). The knob, push up / down and Enter move and press here while one shows
 // (a focused scrolling text scrolls first); BACK (Backspace, push left) closes a drop-down, then the screen; touch
 // presses a row.
-const NS = { open: null, focus: 0, drop: null };
-const FOCUSABLE = { button: 1, iconbutton: 1, twocol: 1, tworow: 1, checkbox: 1, scroll: 1, choice: 1, dropdown: 1, slider: 1 };
+const NS = { open: null, focus: 0, drop: null, lastFocus: null };
+const FOCUSABLE = { button: 1, button2: 1, iconbutton: 1, twocol: 1, tworow: 1, checkbox: 1, checkbox2: 1, checkbox3: 1, scroll: 1, choice: 1, dropdown: 1, valuelist: 1, slider: 1 };
 const nsSame = (a, b) => a === b || String(a) === String(b);
 const nsOptions = (s) => (s.type === 'choice' ? s.options || [] : (s.steps || []).map((v) => [v, v + (s.unit ? ' ' + s.unit : '')]));
 const nsList = () => ((S.spec && S.spec.settings) || []).filter((s) => !s.hidden);
@@ -358,22 +358,29 @@ function nsSettingsRows() {
 }
 /** A native screen's rows: its items as build.py made them, with what the app set on them (hidden ones left out). */
 function nsScreenRows(sc) {
-  // an item drop-down open: its choices (the HMI moves the choice itself, then tells the app the row)
+  const hasPrev = !!sc.preview;
+  // an item drop-down or valueList open: its choices (the HMI moves the choice itself, then tells the app the row)
   if (NS.drop && NS.drop.item) {
     const d = NS.drop;
-    return d.opts.map((o, i) => ({ label: o, radio: true, on: i === d.sel,
+    return d.opts.map((o, i) => ({ name: d.id, rowIdx: i, label: o, radio: true, on: i === d.sel, canFocus: true,
       act: () => { (S.nui[d.id] = S.nui[d.id] || { cells: {}, img: {} }).sel = i; send({ t: 'click', id: d.id, row: i }); NS.focus = d.at; NS.drop = null; } }));
   }
   const rows = [];
   (sc.items || []).forEach((it) => {
-    const [kind, name, label] = it, c = nsComp(name), v = c.cells;
-    if (c.vis === false) return;
-    if (kind === 'dropdown') {
-      // ["dropdown", NAME, header, [choices]]: the header, the chosen row on the right
+    const [kind, name] = it, opts = it.length > 2 && it[it.length - 1] && typeof it[it.length - 1] === 'object' && !Array.isArray(it[it.length - 1]) ? it[it.length - 1] : {};
+    const label = typeof it[2] === 'string' ? it[2] : '', c = nsComp(name), v = c.cells;
+    if (c.vis === false || (c.vis === undefined && opts.hidden)) return;
+    if (kind === 'separator') {
+      rows.push({ kind, name, info: true, label: '' });
+      return;
+    }
+    if (kind === 'dropdown' || kind === 'valuelist') {
+      // ["dropdown"|"valuelist", NAME, header, [choices]]: valueList shows selected choice under heading
       const opts = it[3] || [], sel = c.sel || 0, at = rows.length;
-      const r = { kind, name, label: v.HeaderText != null ? v.HeaderText : label || '', value: opts[sel] || '', chevron: true };
+      const r = { kind, name, label: v.HeaderText != null ? v.HeaderText : label || '', chevron: true };
+      if (kind === 'valuelist') r.sub = opts[sel] || ''; else r.value = opts[sel] || '';
       r.act = c.en === false ? null : () => { NS.drop = { item: true, id: name, label: r.label, opts, sel, at }; NS.focus = sel; };
-      r.dim = c.en === false; r.info = !r.act;
+      r.dim = c.en === false; r.canFocus = hasPrev || !!r.act; r.info = !r.act;
       rows.push(r);
       return;
     }
@@ -386,19 +393,19 @@ function nsScreenRows(sc) {
         (S.nui[name] = S.nui[name] || { cells: {}, img: {} }).cells.Value = String(nv);
         send({ t: 'slide', id: name, value: nv });
       };
-      r.dim = c.en === false; r.info = !r.act;
+      r.dim = c.en === false; r.canFocus = hasPrev || !!r.act; r.info = !r.act;
       rows.push(r);
       return;
     }
     const click = () => send({ t: 'click', id: name });
-    const r = { kind, name, act: FOCUSABLE[kind] ? click : null, info: !FOCUSABLE[kind] };
+    const r = { kind, name, act: FOCUSABLE[kind] ? click : null, canFocus: !!FOCUSABLE[kind], info: !FOCUSABLE[kind] };
     if (kind === 'twocol') { r.label = v.Text1stCol != null ? v.Text1stCol : label || ''; r.value = v.Text2ndCol || ''; }
     else if (kind === 'tworow') { r.label = v.Text1stRow != null ? v.Text1stRow : label || ''; r.sub = v.Text2ndRow || ''; }
-    else if (kind === 'checkbox') { r.label = v.Text != null ? v.Text : label || ''; r.check = true; r.on = !!c.chk; }
+    else if (kind === 'checkbox' || kind === 'checkbox2' || kind === 'checkbox3') { r.label = v.Text != null ? v.Text : label || ''; r.check = true; r.on = !!c.chk; }
     else if (kind === 'graphic') { r.pic = c.img.Graphic || null; }
     else r.label = v.Text != null ? v.Text : label || '';
-    if (c.en === false) { r.act = null; r.dim = true; r.info = true; }      // greyed: the HMI ignores presses
-    if ((kind === 'text' || kind === 'text3' || kind === 'scroll' || kind === 'header') && !r.label) return;   // (an empty label shows nothing)
+    if (c.en === false) { r.act = null; r.dim = true; r.info = true; r.canFocus = hasPrev && !!FOCUSABLE[kind]; }      // greyed: focusable for preview hint, ignores presses
+    if ((kind === 'text' || kind === 'text2' || kind === 'text3' || kind === 'scroll' || kind === 'header') && !r.label) return;   // (an empty label shows nothing)
     rows.push(r);
   });
   // a menu with "settings": true lists the settings after its items, as build.py puts them on the HMI's screen
@@ -406,21 +413,44 @@ function nsScreenRows(sc) {
   return rows;
 }
 function nsRows() { const sc = nsScreen(); return NS.open === 'SETTINGS' ? nsSettingsRows() : sc ? nsScreenRows(sc) : []; }
-const nsFocusable = (rows) => rows.map((r, i) => (r.act ? i : -1)).filter((i) => i >= 0);
+const nsFocusable = (rows) => rows.map((r, i) => (r.canFocus || r.act ? i : -1)).filter((i) => i >= 0);
 /** The stack's top is one of the app's native screens (or not any more): show or hide it. */
 function nsSync() {
   const top = !S.closed && S.stack[S.stack.length - 1];
   const sc = ((S.spec && S.spec.screens) || []).find((s) => s.name === top);
   const open = top === 'SETTINGS' ? 'SETTINGS' : sc && sc.kind !== 'canvas' ? top : null;
-  if (open !== NS.open) { NS.open = open; NS.drop = null; NS.focus = nsFocusable(nsRows())[0] || 0; $('.ns-body').scrollTop = 0; }
+  if (open !== NS.open) { NS.open = open; NS.drop = null; NS.lastFocus = null; NS.focus = nsFocusable(nsRows())[0] || 0; $('.ns-body').scrollTop = 0; }
   stage.classList.toggle('ns', !!NS.open);
   $('#hmiset').hidden = !NS.open;
   nsRender();
+}
+function nsEmitFocus(sc, rows) {
+  if (!sc || !sc.preview) return;
+  const r = rows[NS.focus];
+  if (!r || !r.name) return;
+  const key = r.name + ':' + (r.rowIdx != null ? r.rowIdx : '');
+  if (key === NS.lastFocus) return;
+  NS.lastFocus = key;
+  send({ t: 'compfocus', id: r.name, row: r.rowIdx != null ? r.rowIdx : undefined });
 }
 function nsRender() {
   if (!NS.open) return;
   const sc = nsScreen(), rows = nsRows(), foc = nsFocusable(rows);
   if (foc.length && foc.indexOf(NS.focus) < 0) NS.focus = foc.reduce((b, i) => (Math.abs(i - NS.focus) < Math.abs(b - NS.focus) ? i : b), foc[0]);
+  nsEmitFocus(sc, rows);
+  const hasPrev = !!(sc && sc.preview);
+  $('#hmiset').classList.toggle('has-preview', hasPrev);
+  const prevBox = $('.ns-preview');
+  prevBox.hidden = !hasPrev;
+  if (hasPrev) {
+    const comp = nsComp(sc.preview), pc = comp.cells || {}, pi = comp.img || {};
+    const imgEl = $('.ns-prev-img'), descEl = $('.ns-prev-desc');
+    const src = pi.Illustration ? 'data:image/png;base64,' + pi.Illustration
+      : pc.Illustration && S.app ? '/res/' + encodeURIComponent(S.app) + '/' + encodeURIComponent(pc.Illustration) : '';
+    if (src && imgEl.getAttribute('src') !== src) imgEl.setAttribute('src', src);
+    imgEl.hidden = !src;
+    descEl.textContent = pc.Description || '';
+  }
   const titleComp = sc ? nsComp(sc.name + '_TITLE').cells.Text : null;
   $('.ns-title').textContent = NS.drop ? NS.drop.label : NS.open === 'SETTINGS' ? 'Settings' : titleComp || (sc && sc.title) || (S.spec && S.spec.title) || '';
   const list = $('.ns-list');
@@ -428,13 +458,14 @@ function nsRender() {
     const kids = [];
     if (r.radio) kids.push(el('span', { className: 'ns-radio' + (r.on ? ' on' : '') }));
     if (r.pic) kids.push(el('img', { className: 'ns-pic', src: 'data:image/png;base64,' + r.pic, alt: '' }));
-    else kids.push(el('div', { className: 'ns-text' }, el('div', { className: 'ns-label', textContent: r.label }), ...(r.sub ? [el('div', { className: 'ns-sub', textContent: r.sub })] : [])));
+    else if (r.kind !== 'separator') kids.push(el('div', { className: 'ns-text' }, el('div', { className: 'ns-label', textContent: r.label }), ...(r.sub ? [el('div', { className: 'ns-sub', textContent: r.sub })] : [])));
     if (r.value != null && r.value !== '') kids.push(el('span', { className: 'ns-value', textContent: r.value }));
     if (r.check) kids.push(el('span', { className: 'ns-check' + (r.on ? ' on' : '') }));
     if (r.chevron) kids.push(el('span', { className: 'ns-chev' }));
     const kind = r.kind ? ' k-' + r.kind : '';
-    return el('div', { className: 'ns-row' + kind + (i === NS.focus && r.act ? ' focus' : '') + (r.info ? ' info' : '') + (r.dim ? ' dim' : ''), role: 'option',
-      on: { click: () => { if (!r.act) return; NS.focus = i; r.act(); nsRender(); } } }, ...kids);
+    const focused = i === NS.focus && (r.canFocus || r.act);
+    return el('div', { className: 'ns-row' + kind + (focused ? ' focus' : '') + (r.info ? ' info' : '') + (r.dim ? ' dim' : ''), role: 'option',
+      on: { click: () => { if (!r.canFocus && !r.act) return; NS.focus = i; if (r.act) r.act(); nsRender(); } } }, ...kids);
   }));
   // the list scrolls as little as needed to keep the focused row in view (as the HMI's lists)
   const body = $('.ns-body'), f = list.children[NS.focus];

@@ -1,13 +1,24 @@
-name: Speed Limit map
+name: Speed Limit maps
 
-# Once a month: Speed Limit's map built again from Geofabrik's Georgia extract (OpenStreetMap). When a road, a limit
-# or a speed camera changed, the new map is tested, Speed Limit's version goes up one and it is pushed to main, so
-# the MGU Store offers it. Fixes made in OpenStreetMap (the drivers' corrections sent back there) reach the cars
-# this way; the map file is never edited by hand. Run it any time from the Actions tab (Run workflow).
+# Monthly (and whenever maps/countries.json changes on main, or run manually):
+# Builds every country/region listed in maps/countries.json from Geofabrik's OpenStreetMap extracts
+# and publishes maps.json + <id>.pack.gz to the rolling GitHub Release tag `maps`, so cars download
+# new countries or monthly updates over the air without needing an app update.
+#
+# Also updates the committed fallback apps/speed_limit/georgia.pack (and bumps the app patch version)
+# when Georgia changed, so fresh offline installs stay up to date.
 on:
   schedule:
     - cron: '17 14 2 * *'         # the 2nd of each month, 14:17 UTC (after Geofabrik's morning update)
+  push:
+    branches: [main]
+    paths: ['maps/countries.json']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Optional comma-separated country ids to rebuild (empty = all in maps/countries.json)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -19,6 +30,8 @@ concurrency:
 jobs:
   rebuild:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,45 +40,46 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '8.16.2'      # the head unit's Node: the tests run as in the car
-      - name: Download Georgia from Geofabrik (checksum checked)
-        # While Geofabrik publishes the day's extract, "latest" can point at a file that is gone (404) or the map and
-        # its checksum can be a day apart: both are fetched again, up to 6 times, 5 minutes apart.
+      - name: Fetch existing maps.json (for partial rebuilds)
         run: |
-          mkdir -p "$RUNNER_TEMP/osm" && cd "$RUNNER_TEMP/osm"
-          base=https://download.geofabrik.de/europe/georgia/georgia-latest.osm.pbf
-          for try in 1 2 3 4 5 6; do
-            if curl -sSfL -A 'idrive7-speed-limit map' -o georgia-latest.osm.pbf "$base" &&
-               curl -sSfL -A 'idrive7-speed-limit map' -o georgia-latest.osm.pbf.md5 "$base.md5" &&
-               md5sum -c georgia-latest.osm.pbf.md5; then exit 0; fi
-            echo "try $try: not ready, again in 5 minutes"
-            [ $try -lt 6 ] && sleep 300
-          done
-          exit 1
-      - name: Build the map
-        run: python3 kit/tools/pack_sli.py "$RUNNER_TEMP/osm/georgia-latest.osm.pbf" -o "$RUNNER_TEMP/osm/georgia.pack"
-      - name: What changed for a driver
+          mkdir -p "$RUNNER_TEMP/maps"
+          gh release download maps -p maps.json -D "$RUNNER_TEMP/maps" 2>/dev/null || true
+      - name: Build country packs from Geofabrik
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          ARGS="--out $RUNNER_TEMP/maps --pbf-dir $RUNNER_TEMP/pbf --merge-existing $RUNNER_TEMP/maps/maps.json"
+          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          python3 kit/tools/build_maps.py $ARGS
+      - name: Test Georgia pack when built
         id: diff
-        run: python3 kit/tools/sli_diff.py apps/speed_limit/georgia.pack "$RUNNER_TEMP/osm/georgia.pack" --github-output "$GITHUB_OUTPUT"
-      - name: Test the app on the new map
-        if: steps.diff.outputs.changed == 'true'
         run: |
-          cp "$RUNNER_TEMP/osm/georgia.pack" apps/speed_limit/georgia.pack
-          node kit/tools/test_speed_limit.js
-          node kit/tools/test_speed_limit_outputs.js
-      - name: New version, pushed to main
+          if [ -f "$RUNNER_TEMP/maps/georgia.pack" ]; then
+            python3 kit/tools/sli_diff.py apps/speed_limit/georgia.pack "$RUNNER_TEMP/maps/georgia.pack" --github-output "$GITHUB_OUTPUT"
+            node kit/tools/test_speed_limit.js "$RUNNER_TEMP/maps/georgia.pack"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish OTA maps release
+        run: |
+          if ! gh release view maps >/dev/null 2>&1; then
+            gh release create maps --title "Speed Limit OTA Maps" --notes "Monthly OpenStreetMap speed-limit packs built from maps/countries.json. Downloaded directly by the app in the car."
+          fi
+          gh release upload maps --clobber "$RUNNER_TEMP/maps/maps.json" "$RUNNER_TEMP"/maps/*.pack.gz
+      - name: Update committed Georgia fallback if changed
         if: steps.diff.outputs.changed == 'true'
         env:
           SUMMARY: ${{ steps.diff.outputs.summary }}
           DATA: ${{ steps.diff.outputs.data }}
         run: |
+          cp "$RUNNER_TEMP/maps/georgia.pack" apps/speed_limit/georgia.pack
+          node kit/tools/test_speed_limit.js
+          node kit/tools/test_speed_limit_outputs.js
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           v=$(python3 kit/tools/bump_version.py speed_limit)
           git add apps/speed_limit/georgia.pack apps/speed_limit/app.json README.md
           git commit -m "chore(speed_limit): $v - map of $DATA" -m "$SUMMARY"
-          git pull --quiet --rebase origin main     # (a push to main while it ran)
+          git pull --quiet --rebase origin main
           git push origin HEAD:main
           echo "Speed Limit $v: $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
-      - name: Nothing to update
-        if: steps.diff.outputs.changed != 'true'
-        run: echo "No road, limit or camera changed - nothing pushed." >> "$GITHUB_STEP_SUMMARY"

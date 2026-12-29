@@ -359,10 +359,10 @@ def parse_limit(v):
     if ':' in lv:
         zone = lv.split(':', 1)[1].strip()
         if zone in ZONES:
-            return ZONES[zone], SRC_ZONE
+            return (ZONES[zone], SRC_ZONE) if ZONES[zone] > 0 else (0, SRC_NONE)
         return 0, SRC_NONE
     if lv in ZONES:
-        return ZONES[lv], SRC_ZONE
+        return (ZONES[lv], SRC_ZONE) if ZONES[lv] > 0 else (0, SRC_NONE)
     num = ''
     for ch in lv:
         if ch.isdigit():
@@ -739,12 +739,30 @@ def write(path, pieces, cells, grid, bbox, meta_extra, cameras=None):
     os.replace(tmp, path)
 
 
+def parse_defaults(raw):
+    """Parse 'living,urban,rural,motorway' (km/h, 0 = none) into a defaults dict."""
+    parts = [int(x.strip()) for x in str(raw).split(',')]
+    if len(parts) != 4 or any(v < 0 or v > 250 for v in parts):
+        raise SystemExit('--defaults must be 4 km/h integers: living,urban,rural,motorway (e.g. 20,60,90,110)')
+    return {'living': parts[0], 'urban': parts[1], 'rural': parts[2], 'motorway': parts[3]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('pbf')
     ap.add_argument('-o', '--out', required=True)
+    ap.add_argument('--id', default=None, help='country/region slug stored in META (default: derived from --region)')
     ap.add_argument('--region', default='Georgia')
+    ap.add_argument('--defaults', default='20,60,90,110',
+                    help='country legal defaults in km/h: living,urban,rural,motorway (0 = no default)')
     a = ap.parse_args(argv)
+    defs = parse_defaults(a.defaults)
+    # Apply the target country's legal defaults when resolving OSM maxspeed zone tags (e.g. DE:urban, FR:rural)
+    ZONES.update({
+        'urban': defs['urban'], 'rural': defs['rural'], 'motorway': defs['motorway'],
+        'living_street': defs['living'], 'walk': defs['living'], 'pedestrian': defs['living'],
+    })
+    cid = a.id or a.region.lower().replace(' ', '-')
     log = lambda s: print(s, flush=True)
     t0 = time.time()
     log('reading ' + a.pbf)
@@ -752,8 +770,10 @@ def main(argv=None):
     roads, rings, places, coords, cameras = read(a.pbf, log)
     pieces, cells, grid, bbox, stats = compile_pack(roads, rings, places, coords, log)
     data_date = time.strftime('%Y-%m-%d', time.gmtime(ts)) if ts else None
-    write(a.out, pieces, cells, grid, bbox, {'region': a.region, 'source': os.path.basename(a.pbf),
-                                              'data': data_date, 'built': time.strftime('%Y-%m-%d')}, cameras)
+    write(a.out, pieces, cells, grid, bbox, {
+        'id': cid, 'region': a.region, 'defaults': defs, 'source': os.path.basename(a.pbf),
+        'data': data_date, 'built': time.strftime('%Y-%m-%d'),
+    }, cameras)
     km = stats['km'] or 1
     log('%s: %.1f MB, %d pieces, %.0f km of road (%.0f s)' % (a.out, os.path.getsize(a.out) / 1e6, len(pieces), km,
                                                                time.time() - t0))

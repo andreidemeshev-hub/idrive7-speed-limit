@@ -1,17 +1,18 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit",
-  "description": "The speed limit of the road you're on, on the cluster's map and the head-up display, from an offline OpenStreetMap map of Georgia. Read-only.",
+  "description": "The speed limit of the road you're on, on the cluster's map and the head-up display, from offline OpenStreetMap packs (Georgia built in, with over-the-air country switching and monthly updates). Read-only.",
   "version": "1.0.13",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
   "autostart": true,
+  "mguInternet": true,
   "credits": false,
   "mguHmi": [
     "ID7"
   ],
-  "maxDiskUsage": 41943040,
+  "maxDiskUsage": 83886080,
   "signals": {
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s"
@@ -35,6 +36,7 @@
       "name": "MAIN",
       "kind": "menu",
       "title": "Speed Limit",
+      "preview": "SL_PREVIEW",
       "settings": true,
       "items": [
         [
@@ -43,7 +45,7 @@
           "General"
         ],
         [
-          "dropdown",
+          "valuelist",
           "SL_SHOW",
           "Show on",
           [
@@ -54,7 +56,7 @@
           ]
         ],
         [
-          "dropdown",
+          "valuelist",
           "SL_OVER",
           "Red sign over the limit",
           [
@@ -66,7 +68,7 @@
           ]
         ],
         [
-          "dropdown",
+          "valuelist",
           "SL_NOLIMIT",
           "When there's no limit",
           [
@@ -75,7 +77,7 @@
           ]
         ],
         [
-          "dropdown",
+          "valuelist",
           "SL_CAMS",
           "Speed cameras",
           [
@@ -84,9 +86,13 @@
           ]
         ],
         [
-          "text",
+          "text2",
           "SL_LIMIT",
           "Speed limit: -"
+        ],
+        [
+          "separator",
+          "SL_SEP_ROAD"
         ],
         [
           "header",
@@ -94,12 +100,12 @@
           "This road"
         ],
         [
-          "text",
+          "text3",
           "SL_ROAD",
           "This road: -"
         ],
         [
-          "dropdown",
+          "valuelist",
           "SL_FIX",
           "Correct its limit",
           [
@@ -119,19 +125,28 @@
           ]
         ],
         [
-          "text",
+          "text2",
           "SL_FIXES",
           "Corrections: none"
         ],
         [
-          "button",
+          "button2",
+          "SL_FIX_EXPORT",
+          "Export corrections (QR)"
+        ],
+        [
+          "button2",
           "SL_FIX_UNDO",
           "Undo the last correction"
         ],
         [
-          "button",
+          "button2",
           "SL_FIX_CLEAR",
           "Clear all corrections"
+        ],
+        [
+          "separator",
+          "SL_SEP_CL"
         ],
         [
           "header",
@@ -139,7 +154,7 @@
           "Cluster"
         ],
         [
-          "text",
+          "text2",
           "SL_CL",
           "Cluster sign: -"
         ],
@@ -150,34 +165,38 @@
           10
         ],
         [
-          "text",
+          "text2",
           "SL_CL_POS",
           "Position: -"
         ],
         [
-          "button",
+          "button2",
           "SL_CL_LEFT",
           "Move left"
         ],
         [
-          "button",
+          "button2",
           "SL_CL_RIGHT",
           "Move right"
         ],
         [
-          "button",
+          "button2",
           "SL_CL_UP",
           "Move up"
         ],
         [
-          "button",
+          "button2",
           "SL_CL_DOWN",
           "Move down"
         ],
         [
-          "button",
+          "button2",
           "SL_CL_DEFAULT",
           "Default position"
+        ],
+        [
+          "separator",
+          "SL_SEP_HUD"
         ],
         [
           "header",
@@ -185,12 +204,12 @@
           "HUD"
         ],
         [
-          "text",
+          "text2",
           "SL_HUD",
           "HUD sign: -"
         ],
         [
-          "checkbox",
+          "checkbox3",
           "SL_HUD_KEEP",
           "Keep HUD sign over BMW's pop-ups"
         ],
@@ -201,34 +220,38 @@
           10
         ],
         [
-          "text",
+          "text2",
           "SL_HUD_POS",
           "Position: -"
         ],
         [
-          "button",
+          "button2",
           "SL_HUD_LEFT",
           "Move left"
         ],
         [
-          "button",
+          "button2",
           "SL_HUD_RIGHT",
           "Move right"
         ],
         [
-          "button",
+          "button2",
           "SL_HUD_UP",
           "Move up"
         ],
         [
-          "button",
+          "button2",
           "SL_HUD_DOWN",
           "Move down"
         ],
         [
-          "button",
+          "button2",
           "SL_HUD_DEFAULT",
           "Default position"
+        ],
+        [
+          "separator",
+          "SL_SEP_LOG"
         ],
         [
           "header",
@@ -236,14 +259,18 @@
           "Drive log"
         ],
         [
-          "checkbox",
+          "checkbox2",
           "SL_LOG",
           "Keep a drive log (the roads matched)"
         ],
         [
-          "button",
+          "button2",
           "SL_QR_SHOW",
           "Show the log as QR codes"
+        ],
+        [
+          "separator",
+          "SL_SEP_MAP"
         ],
         [
           "header",
@@ -251,9 +278,352 @@
           "Map"
         ],
         [
-          "text",
+          "text3",
           "SL_MAP",
           ""
+        ],
+        [
+          "button2",
+          "SL_MAP_OPEN",
+          "Country and map updates"
+        ]
+      ]
+    },
+    {
+      "name": "SL_MAPS",
+      "kind": "menu",
+      "title": "Country and map",
+      "preview": "SL_MAPS_PREVIEW",
+      "items": [
+        [
+          "text3",
+          "SL_MAPS_STATUS",
+          ""
+        ],
+        [
+          "button2",
+          "SL_MAPS_CHECK",
+          "Check for updates"
+        ],
+        [
+          "button2",
+          "SL_MAPS_UPDATE",
+          "Update installed map",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "separator",
+          "SL_MAPS_SEP",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "header",
+          "SL_MAPS_HEAD",
+          "Available countries",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C0",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C1",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C2",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C3",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C4",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C5",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C6",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C7",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C8",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C9",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C10",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C11",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C12",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C13",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C14",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C15",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C16",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C17",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C18",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_MAPS_C19",
+          "",
+          {
+            "hidden": true
+          }
+        ]
+      ]
+    },
+    {
+      "name": "SL_EXPORT",
+      "kind": "menu",
+      "title": "Export corrections",
+      "preview": "SL_EXP_PREVIEW",
+      "items": [
+        [
+          "text2",
+          "SL_EXP_SUMMARY",
+          "Corrections: none"
+        ],
+        [
+          "button2",
+          "SL_EXP_ALL",
+          "All corrections (GitHub / OSM)"
+        ],
+        [
+          "button2",
+          "SL_EXP_NEXT",
+          "Next QR page",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "separator",
+          "SL_EXP_SEP",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "header",
+          "SL_EXP_HEAD_ROADS",
+          "Single road (OSM editor)",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R0",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R1",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R2",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R3",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R4",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R5",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R6",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R7",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R8",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R9",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R10",
+          "",
+          {
+            "hidden": true
+          }
+        ],
+        [
+          "button2",
+          "SL_EXP_R11",
+          "",
+          {
+            "hidden": true
+          }
         ]
       ]
     },

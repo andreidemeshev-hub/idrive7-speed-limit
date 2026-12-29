@@ -51,6 +51,8 @@ def localize_spec(spec, language):
         for item in screen.get('items', []):
             if len(item) > 2 and isinstance(item[2], str):
                 item[2] = text(item[2], words)
+            if len(item) > 3 and isinstance(item[3], list):
+                item[3] = [text(o, words) if isinstance(o, str) else o for o in item[3]]
     for setting in s.get('settings', []):
         setting['label'] = text(setting['label'], words)
         for option in setting.get('options', []):

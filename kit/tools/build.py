@@ -81,17 +81,25 @@ WIDGETS = {
     'barbutton': ('button', 'LT_Button_1Row_Laptimer', {3: 3}),
     'header':    ('label', 'LT_Label_Header_1Row', {2: 1, 3: 0}),
     'text':      ('label', 'LT_Label_1Row', {2: 1, 3: 0}),
+    'text2':     ('label', 'LT_Label_2Row_1TextDyn', {2: 1, 3: 0}),
     'text3':     ('label', 'LT_Label_3Row_1TextDyn', {2: 1, 3: 0}),
     # menu rows: Visible=1, Focusable=2 - as in BMW's smartinterior menus
     'button':    ('button', 'LT_Button_1Row', {2: 1, 3: 2}),
+    'button2':   ('button', 'LT_Button_2Row_1TextDyn', {2: 1, 3: 3}),
     'iconbutton': ('button', 'LT_Button_1Row_1IconLeft', {2: 1, 3: 2}),
     'twocol':    ('button', 'LT_Button_1Row_2Col7030_2Text', {2: 1, 3: 2}),
     # settings: label on the 1st row, value on the 2nd, each the full width (BMW's parking app
     # settings use it in an LT_State_Wide); the 70/30 one-row columns cut both off
     'tworow':    ('button', 'LT_Button_2Row_2Text', {2: 1, 3: 2}),
     'checkbox':  ('checkBox', 'LT_CheckBox_1Row', {2: 1, 3: 2}),
-    # a drop-down row with its choice on the right, and a stepped slider (as Maps on cluster's page: Show on, Size)
+    'checkbox2': ('checkBox', 'LT_CheckBox_2Row_1TextDyn', {2: 1, 3: 3}),
+    'checkbox3': ('checkBox', 'LT_CheckBox_3Row_1TextDyn', {2: 1, 3: 3}),
+    # a drop-down row with its choice on the right, an in-place value list (for split-pane
+    # preview states), a section separator, a preview pane, and a stepped slider
     'dropdown':  ('dropDownMenu', 'LT_DropDownMenu_1Row_2Col3070', {2: 1, 3: 3}),
+    'valuelist': ('valueList', 'LT_ValueList_Regular', {2: 1, 3: 3}),
+    'separator': ('separator', None, {2: 1}),
+    'preview':   ('preview', 'LT_PreviewTable_1Graphic_1TextBottom', {}),
     'slider':    ('slider', 'LT_Slider_LeftJustified_Fill_Steps', {2: 1, 3: 3}),
     'scroll':    ('label', 'LT_ScrollLabel_UnlimitedRow_TextDyn', {2: 1, 3: 1}),
     'laptimer':  ('label', 'LT_Label_Laptimer', {3: 0}),
@@ -156,13 +164,18 @@ def build_ui(spec, language='en'):
         cid = nid()
         p = dict(props)
         p.update(extra_props or {})
-        x = [f'            <component id="{cid}" type="{ctype}" widget="{widget}">']
-        x += [f'                <property id="{k}" value="{v}"/>' for k, v in p.items()]
-        x.append('            </component>')
+        wattr = f' widget="{widget}"' if widget else ''
+        if p:
+            x = [f'            <component id="{cid}" type="{ctype}"{wattr}>']
+            x += [f'                <property id="{k}" value="{v}"/>' for k, v in p.items()]
+            x.append('            </component>')
+        else:
+            x = [f'            <component id="{cid}" type="{ctype}"{wattr}/>']
         c = {'type': ctype, 'name': name}
         pj = {}
         if 2 in p: pj['Visible'] = {'value': p[2], 'type': 'UInt'}
         if 3 in p: pj['Focusable'] = {'value': p[3], 'type': 'UInt'}
+        if 4 in p: pj['Preview'] = {'value': p[4], 'type': 'UInt'}
         if pj: c['properties'] = pj
         if rows is not None: c['rows'] = rows
         if cells is not None: c['cells'] = cells
@@ -218,17 +231,28 @@ def build_ui(spec, language='en'):
         cid = nid()
         state_ids[scr['name']] = cid
         kind = scr.get('kind', 'list')
+        preview_name = scr.get('preview')
         # canvas = M Laptimer's state; menus = the state BMW uses for its
         # clickable lists (LT_State_Wide only renders a single text block)
         # settings: the wide state (full screen width), as BMW's own settings lists
-        # menu: an app's own main menu (buttons, then its settings), in the same wide state
-        widget = 'LT_State_Laptimer' if kind == 'canvas' else 'LT_State_Wide' if kind in ('settings', 'menu') else 'LT_State_Regular_ContentHidden'
+        # menu: an app's own main menu (buttons, then its settings); with "preview",
+        # LT_State_Regular_ContentHidden puts a ContentPreview pane beside the list (as Maps on cluster)
+        widget = 'LT_State_Laptimer' if kind == 'canvas' else 'LT_State_Regular_ContentHidden' if preview_name else 'LT_State_Wide' if kind in ('settings', 'menu') else 'LT_State_Regular_ContentHidden'
         cont = {'type': 'state', 'name': scr['name'], 'components': {}}
         x = [f'    <container id="{cid}" type="state" widget="{widget}">']
         if main_id is not None and scr.get('parent', True):
             x.append(f'        <property id="9" value="{main_id}"/>')
-            cont['properties'] = {'ParentState': {'value': main_id, 'type': 'UInt'}}
+            cont.setdefault('properties', {})['ParentState'] = {'value': main_id, 'type': 'UInt'}
+        pid = None
+        preview_comp = None
+        if preview_name:
+            pid, px, pc = comp('preview', preview_name)
+            preview_comp = (pid, px, pc)
+            x.append(f'        <property id="4" value="{pid}"/>')
+            cont.setdefault('properties', {})['Preview'] = {'value': pid, 'type': 'UInt'}
         groups = []
+        if preview_comp:
+            groups.append(('ContentPreview', [preview_comp]))
         if kind == 'canvas':
             items = []
             gid, gx, gc = comp('graphic', scr.get('graphic', scr['name'] + '_GFX'), rows=[{'Graphic': {'value': '', 'type': 'Text'}}])
@@ -248,16 +272,33 @@ def build_ui(spec, language='en'):
             items = []
             for it in scr.get('items', []):
                 kindi, name = it[0], it[1]
-                label = it[2] if len(it) > 2 else ''
+                opts = it[-1] if len(it) > 2 and isinstance(it[-1], dict) else {}
+                label = it[2] if len(it) > 2 and isinstance(it[2], str) else ''
+                extra = {2: 0} if opts.get('hidden') else None
+                if kindi == 'separator':
+                    items.append(comp('separator', name, rows=[{}], extra_props=extra))
+                    continue
+                if kindi == 'valuelist':
+                    # ["valuelist", NAME, header, [choices]]: opens in place and previews each choice
+                    vextra = dict(extra or {})
+                    if pid is not None:
+                        vextra[4] = pid
+                    items.append(comp(kindi, name,
+                                      rows=[{'ItemText': {'value': hmi_text(o), 'type': 'Text'},
+                                             'ItemSelectionText': {'value': hmi_text(o), 'type': 'Text'}} for o in it[3]],
+                                      extra_props=vextra or None,
+                                      cells={'HeaderText': {'value': hmi_text(label), 'type': 'Text'}, 'SelectedItem': {'value': 0, 'type': 'UInt'}}))
+                    continue
                 if kindi == 'dropdown':
                     # ["dropdown", NAME, header, [choices]]: the HMI shows the chosen row right of the header
                     items.append(comp(kindi, name, rows=[{'ItemText': {'value': hmi_text(o), 'type': 'Text'}} for o in it[3]],
+                                      extra_props=extra,
                                       cells={'HeaderText': {'value': hmi_text(label), 'type': 'Text'}, 'SelectedItem': {'value': 0, 'type': 'UInt'}}))
                     continue
                 if kindi == 'slider':
                     # ["slider", NAME, text, steps]: positions 0..steps, its text written at run time ("Size: ...")
                     n = int(it[3])
-                    items.append(comp(kindi, name, rows=[{
+                    items.append(comp(kindi, name, extra_props=extra, rows=[{
                         'TextDescription': {'value': hmi_text(label), 'type': 'Text'}, 'TextDescriptionVisible': {'value': True, 'type': 'Bool'},
                         'MiddleIndicatorVisible': {'value': False, 'type': 'Bool'}, 'MinValue': {'value': 0, 'type': 'SInt'},
                         'MaxValue': {'value': n, 'type': 'SInt'}, 'NumberOfSteps': {'value': n, 'type': 'SInt'}}]))
@@ -271,9 +312,13 @@ def build_ui(spec, language='en'):
                     rows = [{'Graphic': {'value': '', 'type': 'Text'}}]
                 elif kindi == 'laptimer':
                     rows = [{}]
+                elif kindi in ('checkbox', 'checkbox2', 'checkbox3'):
+                    row = text_row(name, label) if label else {'Text': {'value': '', 'type': 'Text'}}
+                    row['eParam_RowSelected'] = {'value': False, 'type': 'Bool'}
+                    rows = [row]
                 else:
                     rows = [text_row(name, label)] if label else [{'Text': {'value': '', 'type': 'Text'}}]
-                items.append(comp(kindi, name, rows=rows))
+                items.append(comp(kindi, name, rows=rows, extra_props=extra))
             if kind == 'menu' and scr.get('settings'):
                 settings_items(items)
             groups.append(('List', items))
@@ -283,7 +328,7 @@ def build_ui(spec, language='en'):
         for gname, items in groups:
             gid = nid()
             x.append(f'        <layoutGroup id="{gid}" name="{gname}">')
-            if gname != 'Titlebar':
+            if gname not in ('Titlebar', 'ContentPreview'):
                 x.append('            <property id="3" value="1"/>')
             for (ccid, cx, cc) in items:
                 x += cx
@@ -521,8 +566,8 @@ def build(app_id, language='en'):
     # app code
     adir = os.path.join(APPS, app_id)
     for f in sorted(os.listdir(adir)):
-        if f.startswith('.') or f in ('node_modules', '__pycache__') or f.endswith(('_auth.json', '_push.json')):
-            continue   # editor/OS junk, local dependencies and local secrets never go into a package
+        if f.startswith('.') or f in ('node_modules', '__pycache__', 'images') or f.endswith(('_auth.json', '_push.json')):
+            continue   # editor/OS junk, local dependencies, RHMI static images and local secrets never go into javascript/
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))
         elif f.endswith('.wasm') or f in ('LICENSE', 'NOTICE'):
@@ -604,6 +649,13 @@ def build(app_id, language='en'):
     for lang in LANGS:
         json.dump(strings, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
+    static_imgs = []
+    img_dir = os.path.join(adir, 'images')
+    if os.path.isdir(img_dir):
+        for f in sorted(os.listdir(img_dir)):
+            if f.endswith('.png'):
+                shutil.copy(os.path.join(img_dir, f), os.path.join(pr, 'variantGroups', 'Common', 'images', f))
+                static_imgs.append(f)
 
     ir = os.path.join(stage, 'rhmiData')
     os.makedirs(os.path.join(ir, 'uiDescription'))
@@ -621,6 +673,8 @@ def build(app_id, language='en'):
     for lang in LANGS:
         json.dump(strings, open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', icon), os.path.join(ir, 'resources', icon))
+    for f in static_imgs:
+        shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', f), os.path.join(ir, 'resources', f))
     if spec.get('startWidget'):
         info = build_start_widget(spec, app_id, os.path.join(ir, 'resources', icon), os.path.join(stage, 'rhmiDataStartWidget'))
         print('  home-screen widget: %s (%s)' % (info['component'], info['layout']))

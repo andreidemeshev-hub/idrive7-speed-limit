@@ -26,6 +26,7 @@ import zlib
 
 import json
 import re
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 zxingcpp = Image = ImageFilter = ImageOps = None
 
@@ -107,10 +108,42 @@ def page(data):
 
 
 CORR = re.compile(r'correction: way=(\d+) set=(\d+)/(\d+) map=(\S+) oneway=(\S+) at=(\S+) on=(\S+)')
+SLFIX = re.compile(r'SLFIX1[\s\r\n]+([0-9=/:.,@;\s-]+)')
+SLFIX_ITEM = re.compile(r'^(\d+)=(\d+)(?:/(\d+))?(?:@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?))?$')
+
+
+def slfix_corrections(text):
+    """Parse phone-scannable SLFIX1 payloads (from Export corrections QR URLs, GitHub issues or photos)."""
+    raw = text
+    # Also accept one or more full GitHub issue URLs whose ?body= holds SLFIX1 blocks
+    for u in re.findall(r'https?://[^\s<>")\]]+', text):
+        if 'body=' not in u:
+            continue
+        try:
+            q = parse_qs(urlparse(u).query)
+            if q.get('body'):
+                raw = raw + '\n' + '\n'.join(q['body'])
+        except ValueError:
+            pass
+    if 'SLFIX1%20' in raw or 'SLFIX1%0A' in raw or 'SLFIX1+' in raw:
+        raw = raw + '\n' + unquote(raw.replace('+', ' '))
+    out = {}
+    for m in SLFIX.finditer(raw):
+        for tok in re.split(r'[;\s]+', m.group(1)):
+            tm = SLFIX_ITEM.match(tok.strip())
+            if not tm:
+                continue
+            way = int(tm.group(1))
+            f = int(tm.group(2))
+            b = int(tm.group(3)) if tm.group(3) is not None else f
+            lat, lon = tm.group(4), tm.group(5)
+            out.pop(way, None)
+            out[way] = {'way': way, 'f': f, 'b': b, 'map': None, 'oneway': None, 'lat': lat, 'lon': lon, 'at': None}
+    return list(out.values())
 
 
 def corrections(text):
-    """The correction lines of a log, the last one of each road (a later QR log may hold a newer one)."""
+    """The correction lines of a log (and any SLFIX1 blocks), keeping the last one per road."""
     out = {}
     for m in CORR.finditer(text):
         way, f, b, mp, ow, at, on = m.groups()
@@ -118,6 +151,9 @@ def corrections(text):
         out.pop(int(way), None)
         out[int(way)] = {'way': int(way), 'f': int(f), 'b': int(b), 'map': mp if mp != '-' else None,
                          'oneway': {'1': True, '0': False}.get(ow), 'lat': lat, 'lon': lon, 'at': on if on != '-' else None}
+    for c in slfix_corrections(text):
+        out.pop(c['way'], None)
+        out[c['way']] = c
     return list(out.values())
 
 
@@ -165,6 +201,8 @@ def osm_review(items):
         if c['lat'] and c['lon']:
             out.append('   - place: https://www.openstreetmap.org/?mlat=%s&mlon=%s#map=18/%s/%s' % (c['lat'], c['lon'], c['lat'], c['lon']))
         out.append('   - edit: https://www.openstreetmap.org/edit?editor=id&way=%d' % c['way'])
+        josm_tags = '|'.join(t.strip() for t in tags.split('+'))
+        out.append('   - JOSM: http://127.0.0.1:8111/load_object?objects=w%d&addtags=%s' % (c['way'], quote(josm_tags, safe='=|:')))
         out.append('   - tag to set: `%s`' % tags)
     return '\n'.join(out)
 
@@ -175,9 +213,11 @@ def main(args):
     if osm:
         items, photos = [], []
         for a in args:
-            if a.lower().endswith('.json'):
+            if a.startswith(('http://', 'https://', 'SLFIX1')):
+                items += slfix_corrections(a)
+            elif a.lower().endswith('.json'):
                 items += corrections_json(a)
-            elif a.lower().endswith(('.txt', '.log')):
+            elif a.lower().endswith(('.txt', '.log', '.md')):
                 with open(a, encoding='utf-8', errors='replace') as f:
                     items += corrections(f.read())
             else:
@@ -189,6 +229,20 @@ def main(args):
             with redirect_stdout(buf):
                 main(photos)
             items += corrections(buf.getvalue())
+            # Also scan photos directly for plain UTF-8 SLFIX1 / GitHub URL QR codes
+            pfiles = []
+            for p in photos:
+                if os.path.isdir(p):
+                    pfiles += sorted(os.path.join(p, f) for f in os.listdir(p) if not f.startswith('.'))
+                else:
+                    pfiles.append(p)
+            for pf in pfiles:
+                try:
+                    for raw in codes(pf):
+                        if not raw.startswith(MAGIC):
+                            items += slfix_corrections(raw.decode('utf8', 'replace'))
+                except Exception:
+                    pass
         seen = {}
         for c in items:
             seen.pop(c['way'], None)

@@ -170,11 +170,14 @@ const server = http.createServer((req, res) => {
         let u;
         try { u = decodeURIComponent(req.url.split('?')[0]); } catch (e) { fail(400); return; }
         if (u.indexOf('\0') >= 0) { fail(400); return; }
-        // an app's tile icon: /icon/<id>.png, for the ids in apps/ only
+        // an app's tile icon (/icon/<id>.png) or static RHMI image (/res/<id>/<file>.png), for ids in apps/ only
         const ic = /^\/icon\/([A-Za-z0-9_-]+)\.png$/.exec(u);
-        if (ic && listApps().indexOf(ic[1]) < 0) { fail(404); return; }
-        const f = ic ? path.join(ROOT, 'apps', ic[1], 'icon.png') : u === '/bg' && BG ? BG : path.join(WEB, u === '/' ? 'index.html' : path.normalize(u).replace(/^([/\\])+/, ''));
-        if (!ic && f !== BG && f.indexOf(WEB + path.sep) !== 0) { fail(403); return; }
+        const rs = /^\/res\/([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+\.png)$/.exec(u);
+        if ((ic && listApps().indexOf(ic[1]) < 0) || (rs && listApps().indexOf(rs[1]) < 0)) { fail(404); return; }
+        const f = ic ? path.join(ROOT, 'apps', ic[1], 'icon.png')
+            : rs ? path.join(ROOT, 'apps', rs[1], 'images', rs[2])
+            : u === '/bg' && BG ? BG : path.join(WEB, u === '/' ? 'index.html' : path.normalize(u).replace(/^([/\\])+/, ''));
+        if (!ic && !rs && f !== BG && f.indexOf(WEB + path.sep) !== 0) { fail(403); return; }
         fs.readFile(f, (e, d) => {
             if (e) { fail(404); return; }
             res.writeHead(200, {
@@ -544,6 +547,7 @@ function onPage(ws, m) {
         toChild({ t: 'hmi', a: m.a, screen: m.screen && String(m.screen) });
         break;
     case 'click': toChild({ t: 'click', id: String(m.id), row: m.row != null && isFinite(Number(m.row)) ? Number(m.row) : undefined }); break;
+    case 'compfocus': toChild({ t: 'compfocus', id: String(m.id), row: m.row != null && isFinite(Number(m.row)) ? Number(m.row) : undefined }); break;
     case 'slide': if (isFinite(Number(m.value))) toChild({ t: 'slide', id: String(m.id), value: Number(m.value) }); break;
     case 'shot': saveShot(m); break;
     case 'set': toChild({ t: 'set', k: String(m.k), v: m.v }); break;

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "maxPackMiB": 55,
+  "countries": [
+    {
+      "id": "georgia",
+      "name": "Georgia",
+      "geofabrik": "europe/georgia/georgia-latest.osm.pbf",
+      "defaults": {
+        "living": 20,
+        "urban": 60,
+        "rural": 90,
+        "motorway": 110
+      }
+    }
+  ]
+}

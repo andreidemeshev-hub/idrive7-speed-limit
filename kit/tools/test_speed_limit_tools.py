@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import qrlog_decode as Q      # noqa: E402  (loads no QR reader: photos only)
 import sli_diff               # noqa: E402
 import bump_version           # noqa: E402
+import build_maps             # noqa: E402
 
 fails = []
 
@@ -49,6 +50,13 @@ check('way 59594305' in first and 'none tagged (default 60)' in first and 'one-w
       'newest first: the loop, untagged on the map (default 60), maxspeed=50')
 check('https://www.openstreetmap.org/way/59594305' in first and 'edit?editor=id&way=59594305' in first and 'mlat=41.58993' in first,
       'links to the road, the editor and the place')
+check('http://127.0.0.1:8111/load_object?objects=w59594305&addtags=maxspeed=50' in first,
+      '1-click JOSM remote-control link included')
+# SLFIX1 compact QR URL / string parsing (both single-line and multi-line)
+url = 'https://github.com/hexlay/idrive7-speed-limit/issues/new?labels=speed_limit&title=OSM&body=SLFIX1%0A59594305=50@41.5899,44.9483%0A111=60/0'
+sl_items = Q.slfix_corrections(url)
+check(len(sl_items) == 2 and sl_items[0]['way'] == 59594305 and sl_items[0]['f'] == 50 and sl_items[1]['way'] == 111 and sl_items[1]['f'] == 60 and sl_items[1]['b'] == 0,
+      'slfix_corrections decodes GitHub issue URL with multi-line SLFIX1 payload')
 two = text.split('\n2. ')[1].split('\n3. ')[0]
 check('way 111' in two and 'maxspeed:forward=60' in two and '90 km/h forward, 70 km/h backward' in two and 'place:' not in two,
       'one direction only: maxspeed:forward, the map\'s two limits, no place when none was known')
@@ -95,6 +103,11 @@ try:
     readme = open(os.path.join(d, 'README.md'), encoding='utf-8').read()
     check(v1 == want and json.load(open(os.path.join(d, 'apps', 'speed_limit', 'app.json'), encoding='utf-8'))['version'] == want
           and '| [Speed Limit](#speed-limit) | %s |' % want in readme, 'bump_version: %s -> %s in app.json and the README table' % (v0, v1))
+
+    # ---- country registry validation (maps/countries.json)
+    cfg = build_maps.load_config()
+    check(cfg['schema'] == 1 and any(c['id'] == 'georgia' for c in cfg['countries']),
+          'build_maps: maps/countries.json valid with georgia')
 finally:
     shutil.rmtree(d, ignore_errors=True)
 
